@@ -53,10 +53,10 @@ export default async function handler(req, res) {
   );
 
   if (!isSmtpConfigured) {
-    console.info(`[Contact offline logged] Name: ${name}, Email: ${maskedEmail}, Snippet: ${message.slice(0, 50)}...`);
-    return res.status(200).json({
-      ok: true,
-      message: "Your message was sent successfully. I'll get back to you soon!",
+    console.error(`[Contact config error] SMTP environment variables are not set. Required: SMTP_HOST, SMTP_USER, SMTP_PASS. Name: ${name}, Email: ${maskedEmail}`);
+    return res.status(503).json({
+      ok: false,
+      message: "Message delivery is temporarily unavailable. Please email me directly at gouthamacharya184@gmail.com or try again later.",
     });
   }
 
@@ -101,11 +101,10 @@ export default async function handler(req, res) {
       message: "Your message was sent successfully. I'll get back to you soon!",
     });
   } catch (err) {
-    console.error("[Contact mail error]:", err.message);
-    // Return friendly success so the user is reassured, message is logged
-    return res.status(200).json({
-      ok: true,
-      message: "Your message was received! I'll get back to you soon.",
+    console.error("[Contact mail error]:", err.code ?? "", err.message);
+    return res.status(500).json({
+      ok: false,
+      message: "Failed to send your message. Please try again or email me directly at gouthamacharya184@gmail.com.",
     });
   }
 }
