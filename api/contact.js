@@ -38,22 +38,33 @@ export default async function handler(req, res) {
   const { name, email, message } = result.data;
   const maskedEmail = email.replace(/(.{2}).+(@.+)/, "$1***$2");
 
-  const smtpHost = process.env.SMTP_HOST;
-  const smtpPort = Number(process.env.SMTP_PORT || 465);
-  const smtpSecure = process.env.SMTP_SECURE !== "false";
-  const smtpUser = process.env.SMTP_USER;
-  const smtpPass = process.env.SMTP_PASS;
-  const recipient = process.env.RECIPIENT_EMAIL || "gouthamacharya184@gmail.com";
+  const smtpHost = (process.env.SMTP_HOST || "smtp.gmail.com").trim();
+  const parsedPort = Number(String(process.env.SMTP_PORT || "465").trim());
+  const smtpPort = Number.isFinite(parsedPort) && parsedPort > 0 ? parsedPort : 465;
+  const rawSecure = process.env.SMTP_SECURE?.trim().toLowerCase();
+  const smtpSecure =
+    smtpPort === 465
+      ? true
+      : smtpPort === 587
+        ? false
+        : rawSecure !== undefined && rawSecure !== ""
+          ? rawSecure !== "false"
+          : false;
+  const smtpUser = (process.env.SMTP_USER || "").trim();
+  // Google displays 16-char App Passwords in space-separated 4-char groups.
+  const smtpPass = (process.env.SMTP_PASS || "").replace(/\s+/g, "");
+  const recipient = (process.env.RECIPIENT_EMAIL || "gouthamacharya184@gmail.com").trim();
 
   const isSmtpConfigured = Boolean(
     smtpHost &&
     smtpUser &&
     smtpPass &&
-    !smtpPass.startsWith("REPLACE_")
+    !smtpPass.startsWith("REPLACE_") &&
+    !smtpPass.startsWith("your_")
   );
 
   if (!isSmtpConfigured) {
-    console.error(`[Contact config error] SMTP environment variables are not set. Required: SMTP_HOST, SMTP_USER, SMTP_PASS. Name: ${name}, Email: ${maskedEmail}`);
+    console.error(`[Contact config error] SMTP environment variables are not set. Required: SMTP_USER, SMTP_PASS. Name: ${name}, Email: ${maskedEmail}`);
     return res.status(503).json({
       ok: false,
       message: "Message delivery is temporarily unavailable. Please email me directly at gouthamacharya184@gmail.com or try again later.",
@@ -65,11 +76,14 @@ export default async function handler(req, res) {
       host: smtpHost,
       port: smtpPort,
       secure: smtpSecure,
+      requireTLS: !smtpSecure && smtpPort === 587,
       auth: {
         user: smtpUser,
         pass: smtpPass,
       },
       connectionTimeout: 8000,
+      greetingTimeout: 8000,
+      socketTimeout: 10000,
     });
 
     const safeName = escapeHtml(name);
